@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db, getInsertId, schema } from '../db/index.js'
 import { success, notFound, badRequest, now } from '../utils/response.js'
 import { toSnakeCaseArray, toSnakeCase } from '../utils/transform.js'
@@ -210,6 +210,28 @@ app.get('/:episode_id/storyboards', async (c) => {
       .filter(p => (propIdsByStoryboard.get(row.id) || []).includes(p.id))
       .map(p => toSnakeCase(p)),
   })))
+})
+
+// DELETE /episodes/:id/storyboards — 一键清空本集全部分镜
+app.delete('/:id/storyboards', async (c) => {
+  const episodeId = Number(c.req.param('id'))
+  const [ep] = await db.select().from(schema.episodes).where(eq(schema.episodes.id, episodeId))
+  if (!ep) return notFound(c, 'Episode not found')
+
+  const sbs = await db.select().from(schema.storyboards).where(eq(schema.storyboards.episodeId, episodeId))
+  const storyboardIds = sbs.map(sb => sb.id)
+  if (!storyboardIds.length) return success(c, { deleted: 0 })
+
+  await db.delete(schema.storyboardCharacters)
+    .where(inArray(schema.storyboardCharacters.storyboardId, storyboardIds))
+  await db.delete(schema.storyboardProps)
+    .where(inArray(schema.storyboardProps.storyboardId, storyboardIds))
+  await db.delete(schema.storyboards).where(eq(schema.storyboards.episodeId, episodeId))
+  await db.update(schema.episodes)
+    .set({ duration: 0, updatedAt: now() })
+    .where(eq(schema.episodes.id, episodeId))
+
+  return success(c, { deleted: storyboardIds.length })
 })
 
 // GET /episodes/:id/pipeline-status — 流水线进度

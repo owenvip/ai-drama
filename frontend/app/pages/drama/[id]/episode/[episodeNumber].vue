@@ -457,7 +457,7 @@
               <span class="tag mono">{{ sbs.length }} 镜头 · {{ totalDuration }}s</span>
               <span class="tag">{{ lockedVideoConfigLabel }}</span>
               <div class="ml-auto flex gap-1">
-                <button class="btn btn-sm" :disabled="rn" @click="doBreakdown">
+                <button class="btn btn-sm" :disabled="rn" @click="openBreakdownDialog">
                   <Loader2 v-if="rt === 'storyboard_breaker'" :size="11" class="animate-spin" />
                   <svg v-else width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                   {{ sbs.length ? '重新拆分' : '开始拆分' }}
@@ -466,6 +466,10 @@
                   <Loader2 v-if="videoPromptBatch.running" :size="11" class="animate-spin" />
                   <svg v-else width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                   {{ videoPromptBatch.running ? `提示词 ${videoPromptBatch.completed}/${videoPromptBatch.total}` : (selectedSbIds.length ? `生成所选提示词(${selectedSbIds.length})` : '批量视频提示词') }}
+                </button>
+                <button class="btn btn-sm btn-danger" :disabled="rn || !sbs.length" @click="askClearStoryboards">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+                  清空全部分镜
                 </button>
               </div>
             </div>
@@ -697,7 +701,7 @@
               </div>
               <div class="empty-title">开始拆分分镜</div>
               <div class="empty-desc">根据剧本、角色和场景拆分镜头，生成分镜描述和绑定信息。</div>
-              <button class="btn btn-primary" :disabled="rn" @click="doBreakdown">
+              <button class="btn btn-primary" :disabled="rn" @click="openBreakdownDialog">
                 <Loader2 v-if="rt === 'storyboard_breaker'" :size="13" class="animate-spin" />
                 <svg v-else width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 开始拆分
@@ -729,7 +733,7 @@
               <div class="empty-title">先生成分镜</div>
               <div class="empty-desc">视频任务来自分镜拆分结果。先生成分镜描述和视频提示词，再批量生成视频。</div>
               <div class="locked-config-banner">当前集视频模型：{{ lockedVideoConfigLabel }}</div>
-              <button class="btn btn-primary" :disabled="rn" @click="prodTab = 'storyboard'; doBreakdown()">
+              <button class="btn btn-primary" :disabled="rn" @click="prodTab = 'storyboard'; openBreakdownDialog()">
                 <Loader2 v-if="rt === 'storyboard_breaker'" :size="13" class="animate-spin" />
                 <svg v-else width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 AI 生成分镜
@@ -1695,6 +1699,73 @@
         </section>
       </div>
 
+      <div v-if="breakdownDialog.open" class="overlay" @click.self="closeBreakdownDialog">
+        <section class="dialog breakdown-dialog" role="dialog" aria-modal="true" aria-label="分镜拆分设置">
+          <header class="dialog-head">
+            <h2 class="dialog-title">分镜拆分设置</h2>
+            <span class="tag mono" style="margin-left:auto">已有 {{ sbs.length }} 个镜头</span>
+            <button class="btn btn-ghost btn-icon" :disabled="rn" @click="closeBreakdownDialog">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </header>
+
+          <div class="dialog-body breakdown-dialog-body">
+            <p class="breakdown-dialog-hint">按参数把本集剧本还原为分镜，AI 只呈现剧本已有内容，不会额外补充剧情细节。</p>
+
+            <div class="field-grid field-grid-2">
+              <label class="field">
+                <span class="field-label">视频总时长上限（秒）</span>
+                <input v-model.number="breakdownDialog.totalDuration" class="input" type="number" min="0" step="5" placeholder="0 表示不限制" />
+              </label>
+              <label class="field">
+                <span class="field-label">单个镜头时长（秒）</span>
+                <select v-model.number="breakdownDialog.shotDuration" class="input">
+                  <option :value="5">5 秒</option>
+                  <option :value="10">10 秒</option>
+                  <option :value="15">15 秒</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">镜头数量（可选）</span>
+              <input v-model.number="breakdownDialog.shotCount" class="input" type="number" min="0" step="1" placeholder="0 表示按剧情节奏自动决定" />
+            </label>
+
+            <div class="field">
+              <span class="field-label">细节程度</span>
+              <div class="breakdown-level-row">
+                <button
+                  v-for="level in BREAKDOWN_DETAIL_LEVELS"
+                  :key="level.value"
+                  type="button"
+                  class="breakdown-level-btn"
+                  :class="{ active: breakdownDialog.detailLevel === level.value }"
+                  @click="breakdownDialog.detailLevel = level.value"
+                >{{ level.label }}</button>
+              </div>
+              <span class="breakdown-level-desc">{{ breakdownDetailDesc }}</span>
+            </div>
+
+            <label class="field">
+              <span class="field-label">补充要求（可选）</span>
+              <textarea v-model="breakdownDialog.extra" class="textarea" rows="3" placeholder="如：重点保留第 3 场的对白；不要新增旁白；结尾留白..." />
+            </label>
+
+            <p v-if="breakdownInvalid" class="breakdown-dialog-warn">单个镜头时长不能超过视频总时长上限</p>
+            <p v-else-if="sbs.length" class="breakdown-dialog-warn is-tip">重新拆分将覆盖当前已有的 {{ sbs.length }} 个分镜</p>
+          </div>
+
+          <footer class="dialog-foot">
+            <button class="btn" :disabled="rn" @click="closeBreakdownDialog">取消</button>
+            <button class="btn btn-primary" :disabled="rn || breakdownInvalid" @click="confirmBreakdownDialog">
+              <Loader2 v-if="rt === 'storyboard_breaker'" :size="12" class="animate-spin" />
+              {{ sbs.length ? '重新拆分' : '开始拆分' }}
+            </button>
+          </footer>
+        </section>
+      </div>
+
       <ConfirmDialog
         :open="assetDelete.open"
         :title="`删除${assetDeleteTypeLabel}`"
@@ -1702,6 +1773,17 @@
         :loading="assetDelete.loading"
         @confirm="confirmDeleteAsset"
         @cancel="assetDelete.open = false"
+      />
+
+      <ConfirmDialog
+        :open="sbClear.open"
+        title="清空全部分镜"
+        :message="`确定清空本集全部 ${sbs.length} 个分镜吗？分镜描述、视频提示词及关联绑定都会一并删除，且不可恢复。`"
+        confirm-text="清空"
+        loading-text="清空中..."
+        :loading="sbClear.loading"
+        @confirm="confirmClearStoryboards"
+        @cancel="sbClear.open = false"
       />
     </main>
     </div>
@@ -2927,7 +3009,51 @@ function pollVideoPromptBatch(attempts = 240) {
   }
   setTimeout(() => tick(attempts), 2500)
 }
-function doBreakdown() {
+// ─── 分镜拆分参数 ─────────────────────────────────────────────
+const BREAKDOWN_DETAIL_LEVELS = [
+  { value: 'faithful', label: '严格还原', desc: '只还原剧本已写明的画面、动作与对白，不补充剧情、心理活动、环境细节或台词' },
+  { value: 'balanced', label: '适度补充', desc: '在还原剧情的基础上，仅补充镜头衔接必需的过渡动作与画面信息' },
+  { value: 'creative', label: '自由发挥', desc: '允许在剧情框架内补充镜头设计和细节，画面更丰富' },
+]
+const breakdownDialog = ref({
+  open: false,
+  totalDuration: 0,
+  shotDuration: 10,
+  shotCount: 0,
+  detailLevel: 'faithful',
+  extra: '',
+})
+const breakdownDetailDesc = computed(() =>
+  BREAKDOWN_DETAIL_LEVELS.find(l => l.value === breakdownDialog.value.detailLevel)?.desc || ''
+)
+const breakdownInvalid = computed(() => {
+  const { totalDuration, shotDuration } = breakdownDialog.value
+  return totalDuration > 0 && shotDuration > totalDuration
+})
+function openBreakdownDialog() {
+  if (rn.value) return
+  breakdownDialog.value.open = true
+}
+function closeBreakdownDialog() {
+  if (rn.value) return
+  breakdownDialog.value.open = false
+}
+function confirmBreakdownDialog() {
+  if (breakdownInvalid.value) return
+  breakdownDialog.value.open = false
+  doBreakdown({ ...breakdownDialog.value })
+}
+
+function doBreakdown(params = {}) {
+  const totalDuration = Number(params.totalDuration) || 0
+  const shotDuration = Number(params.shotDuration) || 10
+  const shotCount = Number(params.shotCount) || 0
+  const level = BREAKDOWN_DETAIL_LEVELS.find(l => l.value === params.detailLevel) || BREAKDOWN_DETAIL_LEVELS[0]
+  const extra = (params.extra || '').trim()
+  const durationRule = totalDuration > 0
+    ? `整集所有镜头的 duration 之和不得超过 ${totalDuration} 秒；超限时优先压缩镜头数量和冗余描述，不要删减剧情关键节点`
+    : '不限整集总时长，按剧情节奏自然拆分'
+
   const charList = chars.value.length
     ? chars.value.map(c => `${c.name}(ID:${c.id})`).join('、')
     : '（当前集还没有角色）'
@@ -2939,6 +3065,18 @@ function doBreakdown() {
     : '（当前集还没有道具）'
   runAgent('storyboard_breaker', `请基于当前集剧本拆分分镜（不需要生成视频提示词，video_prompt 在视频生成阶段按需生成）。
 
+【本次拆分参数】（优先级高于技能默认规范，如与技能说明冲突，一律以本段为准）
+- 视频总时长：${durationRule}
+- 单个镜头时长：约 ${shotDuration} 秒
+- 镜头数量：${shotCount > 0 ? `约 ${shotCount} 个（上下浮动不超过 2 个）` : '不限定，按叙事节奏自然拆分'}
+- 细节程度：${level.label} —— ${level.desc}
+- 补充要求：${extra || '无'}
+
+还原原则：
+- 以本集剧本为唯一内容来源，只还原剧本已写出的剧情、动作与对白，不新增剧本中没有的人物、场景、道具、情节和台词
+- description / action / atmosphere 用简洁、直接、可执行的短句，不堆砌文学修辞，不臆测剧本未写的环境、心理和动作细节
+- 对白只保留剧本原文，不要润色、扩写或新增旁白
+
 当前集已有角色：${charList}
 当前集已有场景：${sceneList}
 当前集已有道具：${propList}
@@ -2948,6 +3086,32 @@ function doBreakdown() {
 - 每个镜头尽量匹配上述已有场景填写 scene_id（ID 必须来自上述列表），不要凭空创造新场景
 - 每个镜头出现关键道具（被使用、交接、特写或在画面中明显可见）时，从上述当前集已有道具中绑定 prop_ids（ID 必须来自上述列表）；没有道具出现可传空数组
 - 只有纯环境空镜头才可以不绑定角色`, dramaId, epId.value, refresh, chatModelOverride(), chatConfigId())
+}
+
+// ─── 一键清空全部分镜 ─────────────────────────────────────────
+const sbClear = ref({ open: false, loading: false })
+function askClearStoryboards() {
+  if (!sbs.value.length || sbClear.value.loading) return
+  sbClear.value.open = true
+}
+async function confirmClearStoryboards() {
+  if (sbClear.value.loading) return
+  sbClear.value.loading = true
+  try {
+    const res = await episodeAPI.clearStoryboards(epId.value)
+    sbs.value = []
+    selectedSb.value = null
+    selectedSbIds.value = []
+    sbSelectMode.value = false
+    dialogueOpen.value = false
+    sbClear.value.open = false
+    toast.success(`已清空 ${res?.deleted ?? 0} 个分镜`)
+    try { await Promise.all([loadGenTasks(), loadExportMerges()]) } catch {}
+  } catch (e) {
+    toast.error(e.message || '清空失败')
+  } finally {
+    sbClear.value.loading = false
+  }
 }
 
 /** 该分镜最近一次视频生成失败原因：优先本次会话的即时错误，其次任务列表里持久化的失败记录 */
@@ -4960,6 +5124,30 @@ onMounted(async () => { await refresh(); loadConfigs(); syncExtractStatus() })
   line-height: 1.5;
   color: var(--text-3);
 }
+
+/* 分镜拆分参数弹窗 */
+.breakdown-dialog { width: 560px; max-width: calc(100vw - 48px); }
+.breakdown-dialog-body { display: flex; flex-direction: column; gap: 14px; }
+.breakdown-dialog-hint { margin: 0; font-size: 12px; line-height: 1.6; color: var(--text-3); }
+.breakdown-level-row { display: flex; gap: 8px; }
+.breakdown-level-btn {
+  flex: 1;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.18s var(--ease-out), background 0.18s var(--ease-out), color 0.18s var(--ease-out);
+}
+.breakdown-level-btn:hover { border-color: var(--border-strong); }
+.breakdown-level-btn.active { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-text); }
+.breakdown-level-desc { font-size: 11px; line-height: 1.55; color: var(--text-3); }
+.breakdown-dialog-warn { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--action-danger); }
+.breakdown-dialog-warn.is-tip { color: var(--text-3); }
 
 /* 资产分区标题：新增入口 + 卡片删除按钮 */
 .asset-section-title { display: flex; align-items: center; gap: 8px; }
