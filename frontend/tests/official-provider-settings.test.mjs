@@ -67,8 +67,11 @@ test('settings page offers official default model IDs', () => {
   assert.doesNotMatch(settingsPage, /gemini-3-pro-image-preview/)
   assert.doesNotMatch(settingsPage, /gemini-3\.1-flash-image-preview/)
   // 豆包生图（Seedream）已作为火山方舟官方图片能力开放
-  assert.match(settingsPage, /doubao-seedream-5-0-260128/)
+  assert.match(settingsPage, /doubao-seedream-5-5-261028/)
+  assert.match(settingsPage, /doubao-seedream-5-0-pro-260628/)
   assert.match(settingsPage, /applyArkQuickConfig/)
+  // doubao-seedream-5-0-260128 已下线（调用返回 InvalidEndpointOrModel.NotFound），不能再作为默认型号
+  assert.doesNotMatch(settingsPage, /doubao-seedream-5-0-260128/)
   assert.doesNotMatch(settingsPage, /doubao-seedream-3-0/)
   assert.doesNotMatch(settingsPage, /doubao-seededit/)
   assert.doesNotMatch(settingsPage, /speech-2\.8-hd/)

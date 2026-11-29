@@ -49,7 +49,7 @@ script_rewrite → extract_characters/scenes/props → generate_images
 AI providers are pluggable by `service_type`:
 
 - **text**: `openai` · `gemini` · `volcengine`
-- **image**: `openai` (`gpt-image-2`) · `gemini` (`gemini-3-pro-image`) · `volcengine` (`doubao-seedream-5-0`)
+- **image**: `openai` (`gpt-image-2`) · `gemini` (`gemini-3-pro-image`) · `volcengine` Seedream (`doubao-seedream-5-5-261028` by default)
 - **video**: `volcengine` Seedance 2.0 (`doubao-seedance-2-0-fast` by default)
 
 ## Quick start (Docker)

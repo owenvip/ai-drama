@@ -247,7 +247,12 @@ async function processTask(id: number, config: AIConfig) {
       signal: AbortSignal.timeout(600_000),
     })
 
-    if (!resp.ok) throw new Error(`API error ${resp.status}: ${await resp.text()}`)
+    if (!resp.ok) {
+      const detail = await resp.text()
+      // 厂商可把「模型未开通 / 已下线」这类 404 翻译成可执行的提示
+      const friendly = type === 'image' ? getImageAdapter(config.provider).parseError?.(resp.status, detail) : undefined
+      throw new Error(friendly || `API error ${resp.status}: ${detail}`)
+    }
     const result = await resp.json() as any
     logTaskPayload(label, 'response payload', { id, provider: config.provider, result })
 

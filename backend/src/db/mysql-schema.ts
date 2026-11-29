@@ -404,6 +404,17 @@ export const mysqlDataCleanupStatements = [
       '%doubao-seedance-2-0%',
     ],
   },
+  // 图片模型收敛：doubao-seedream-5-0-260128 已从方舟下线（InvalidEndpointOrModel.NotFound），
+  // 升级到当前可用的 Seedream 型号（数组首位即生效模型）。只替换这一条已知失效型号，避免覆盖用户自定义
+  {
+    sql: 'UPDATE `ai_service_configs` SET `model` = ? WHERE `service_type` = ? AND `provider` = ? AND `model` LIKE ?',
+    params: [
+      '["doubao-seedream-5-5-261028","doubao-seedream-5-0-pro-260628","doubao-seedream-5-0-flash-260915","doubao-seedream-4-0-20260415"]',
+      'image',
+      'volcengine',
+      '%doubao-seedream-5-0-260128%',
+    ],
+  },
 ]
 
 /**

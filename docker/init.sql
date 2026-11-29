@@ -338,6 +338,7 @@ UPDATE `agent_configs` SET `name` = '提示词生成' WHERE `agent_type` = 'imag
 UPDATE `agent_configs` SET `agent_type` = 'prompt_generator' WHERE `agent_type` = 'image_prompt_generator';
 UPDATE `agent_configs` SET `name` = '提示词' WHERE `agent_type` = 'prompt_generator' AND `name` = '提示词生成';
 UPDATE `ai_service_configs` SET `model` = '["doubao-seedance-2-0-fast-260128","doubao-seedance-2-0-260128","doubao-seedance-2-0-mini-260615"]' WHERE `service_type` = 'video' AND `provider` = 'volcengine' AND `model` NOT LIKE '%doubao-seedance-2-0%';
+UPDATE `ai_service_configs` SET `model` = '["doubao-seedream-5-5-261028","doubao-seedream-5-0-pro-260628","doubao-seedream-5-0-flash-260915","doubao-seedream-4-0-20260415"]' WHERE `service_type` = 'image' AND `provider` = 'volcengine' AND `model` LIKE '%doubao-seedream-5-0-260128%';
 
 -- ----------------------------------------------------------------------------
 -- 4. 种子数据: 风格预设(幂等,只补缺失行)

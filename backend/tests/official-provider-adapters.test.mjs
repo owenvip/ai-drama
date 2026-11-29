@@ -162,6 +162,17 @@ test('OpenAI image adapter uses GPT Image request shape and keeps DALL-E respons
   assert.match(adapter, /if \(!isGptImage\)[\s\S]*response_format = 'url'/)
 })
 
+test('volcengine image adapter defaults to a published Seedream model', () => {
+  const adapter = read('src/services/adapters/volcengine-image.ts')
+
+  assert.match(adapter, /DEFAULT_SEEDREAM_MODEL/)
+  assert.match(adapter, /'doubao-seedream-5-5-261028'/)
+  // doubao-seedream-5-0-260128 已下线（InvalidEndpointOrModel.NotFound），不能再作为默认型号
+  assert.doesNotMatch(adapter, /record\.model \|\| config\.model \|\| 'doubao-seedream-5-0-260128'/)
+  // 尺寸需按方舟像素/宽高比限制归一化，否则上游返回 size is outside the model's pixel and aspect-ratio limits
+  assert.match(adapter, /normalizeSeedreamSize/)
+})
+
 test('new image and video models use their current API shapes', () => {
   const openaiImage = read('src/services/adapters/openai-image.ts')
   const geminiImage = read('src/services/adapters/gemini-image.ts')

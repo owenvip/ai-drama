@@ -21,6 +21,54 @@ import type {
 } from './types'
 import { joinProviderUrl } from './url'
 
+/**
+ * 火山方舟 Seedream 可用型号（数组首位为默认生效型号）。
+ * 注意：doubao-seedream-5-0-260128 已 Retiring，调用会返回
+ * InvalidEndpointOrModel.NotFound，不能再作为默认值。
+ */
+export const SEEDREAM_MODELS = [
+  'doubao-seedream-5-5-261028',
+  'doubao-seedream-5-0-pro-260628',
+  'doubao-seedream-5-0-flash-260915',
+  'doubao-seedream-4-0-20260415',
+] as const
+
+export const DEFAULT_SEEDREAM_MODEL = SEEDREAM_MODELS[0]
+
+/** Seedream 尺寸约束：单边 1024~4096、宽高为 16 的倍数、宽高比 1/16~16 */
+const SEEDREAM_MIN_SIDE = 1024
+const SEEDREAM_MAX_SIDE = 4096
+const SEEDREAM_MAX_RATIO = 16
+const DEFAULT_IMAGE_SIZE = '1920x1080'
+
+function roundTo16(value: number): number {
+  return Math.max(16, Math.round(value / 16) * 16)
+}
+
+/**
+ * 归一化 Seedream 尺寸，避免上游返回
+ * “size is outside the model's pixel and aspect-ratio limits”。
+ * 支持 "1K"/"2K"/"4K" 预设值与 "宽x高" 两种写法。
+ */
+export function normalizeSeedreamSize(raw?: string | null): string {
+  const value = (raw || '').trim()
+  if (!value) return DEFAULT_IMAGE_SIZE
+
+  if (/^(1K|2K|4K)$/i.test(value)) return value.toUpperCase()
+
+  const match = value.toLowerCase().match(/^(\d+)\s*[x*×]\s*(\d+)$/)
+  if (!match) return DEFAULT_IMAGE_SIZE
+
+  let width = Math.min(SEEDREAM_MAX_SIDE, Math.max(SEEDREAM_MIN_SIDE, roundTo16(Number(match[1]))))
+  let height = Math.min(SEEDREAM_MAX_SIDE, Math.max(SEEDREAM_MIN_SIDE, roundTo16(Number(match[2]))))
+
+  const ratio = width / height
+  if (ratio > SEEDREAM_MAX_RATIO) width = roundTo16(Math.min(SEEDREAM_MAX_SIDE, height * SEEDREAM_MAX_RATIO))
+  if (ratio < 1 / SEEDREAM_MAX_RATIO) height = roundTo16(Math.min(SEEDREAM_MAX_SIDE, width * SEEDREAM_MAX_RATIO))
+
+  return `${width}x${height}`
+}
+
 /** 判断是否为火山方舟官方端点 */
 export function isOfficialArkUrl(baseUrl: string): boolean {
   const raw = (baseUrl || '').trim()
@@ -43,13 +91,48 @@ function parseUrlArray(raw?: string | null): string[] {
   }
 }
 
+/**
+ * 把方舟「模型未开通 / 型号已下线」这类 404 翻译成可执行的修复指引。
+ * 返回 null 表示不是已知的可修复错误，交给通用错误处理。
+ */
+function mapArkImageError(payload: any): Error | null {
+  const error = payload?.error
+  if (!error) return null
+
+  const code = typeof error === 'string' ? '' : error.code
+  const message = typeof error === 'string' ? error : error.message || error.code || ''
+  if (code !== 'ModelNotOpen' && code !== 'InvalidEndpointOrModel.NotFound') return null
+
+  const model = /(?:model or endpoint|activate the model)\s+([\w.\-]+)/i.exec(message)?.[1]
+  const name = model ? `「${model}」` : ''
+  if (code === 'ModelNotOpen') {
+    return new Error(
+      `豆包生图模型${name}未开通：请到火山方舟控制台「开通管理」开通该模型，或在设置页切换到已开通的图片模型`,
+    )
+  }
+  return new Error(
+    `豆包生图模型${name}不存在或无访问权限（型号可能已下线）：请在设置页更换图片模型，当前可用型号：${SEEDREAM_MODELS.join(' / ')}`,
+  )
+}
+
 export class VolcEngineImageAdapter implements ImageProviderAdapter {
   provider = 'volcengine'
 
+  parseError(_status: number, body: string): string | undefined {
+    if (!body) return undefined
+    try {
+      const friendly = mapArkImageError(JSON.parse(body))
+      return friendly?.message
+    } catch {
+      return undefined
+    }
+  }
+
   buildGenerateRequest(config: AIConfig, record: ImageGenerationRecord): ProviderRequest {
     // 火山引擎使用 seedream 模型
-    const model = record.model || config.model || 'doubao-seedream-5-0-260128'
-    const size = (record.size || '1920x1080').trim()
+    const model = record.model || config.model || DEFAULT_SEEDREAM_MODEL
+    // 官方只认字符串尺寸（如 1920x1080 / 2K），且对像素与宽高比有硬限制
+    const size = normalizeSeedreamSize(record.size)
     const referenceImages = parseUrlArray(record.referenceImages)
 
     const url = joinProviderUrl(config.baseUrl, '/api/v3', '/images/generations')
@@ -81,12 +164,10 @@ export class VolcEngineImageAdapter implements ImageProviderAdapter {
     }
 
     // 兼容网关：尺寸参数
-    if (record.size) {
-      const [w, h] = record.size.split('x')
-      if (w && h) {
-        body.width = parseInt(w)
-        body.height = parseInt(h)
-      }
+    const [w, h] = size.split('x')
+    if (w && h) {
+      body.width = parseInt(w)
+      body.height = parseInt(h)
     }
 
     return { url, method: 'POST', headers, body }
@@ -95,6 +176,8 @@ export class VolcEngineImageAdapter implements ImageProviderAdapter {
   parseGenerateResponse(result: any): ImageGenResponse {
     // 官方错误体：{ error: { code, message } }
     if (result?.error) {
+      const friendly = mapArkImageError(result)
+      if (friendly) throw friendly
       const message = typeof result.error === 'string' ? result.error : result.error.message || result.error.code
       throw new Error(`VolcEngine image error: ${message || 'unknown error'}`)
     }

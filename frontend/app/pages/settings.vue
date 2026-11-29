@@ -509,7 +509,7 @@ const providerPresets = {
   image: {
     gemini: { label: 'Gemini 官方', baseUrl: 'https://generativelanguage.googleapis.com', models: ['gemini-3-pro-image', 'gemini-3.1-flash-image'] },
     openai: { label: 'OpenAI 官方', baseUrl: 'https://api.openai.com', models: ['gpt-image-2'] },
-    volcengine: { label: '豆包 Seedream 官方', baseUrl: 'https://ark.cn-beijing.volces.com', models: ['doubao-seedream-5-0-260128'] },
+    volcengine: { label: '豆包 Seedream 官方', baseUrl: 'https://ark.cn-beijing.volces.com', models: ['doubao-seedream-5-5-261028', 'doubao-seedream-5-0-pro-260628', 'doubao-seedream-5-0-flash-260915', 'doubao-seedream-4-0-20260415'] },
   },
   video: {
     volcengine: { label: 'Seedance 2.0 官方', baseUrl: 'https://ark.cn-beijing.volces.com', models: ['doubao-seedance-2-0-fast-260128', 'doubao-seedance-2-0-260128', 'doubao-seedance-2-0-mini-260615'] },
@@ -527,7 +527,7 @@ const arkApiKey = ref('')
 const arkSaving = ref(false)
 const arkSetDefault = ref(true)
 const arkQuickConfigs = [
-  { service_type: 'image', provider: 'volcengine', name: '豆包生图（方舟）', base_url: ARK_BASE_URL, model: ['doubao-seedream-5-0-260128'], priority: 90 },
+  { service_type: 'image', provider: 'volcengine', name: '豆包生图（方舟）', base_url: ARK_BASE_URL, model: ['doubao-seedream-5-5-261028', 'doubao-seedream-5-0-pro-260628', 'doubao-seedream-5-0-flash-260915', 'doubao-seedream-4-0-20260415'], priority: 90 },
   { service_type: 'video', provider: 'volcengine', name: '豆包生视频（方舟）', base_url: ARK_BASE_URL, model: ['doubao-seedance-2-0-fast-260128', 'doubao-seedance-2-0-260128', 'doubao-seedance-2-0-mini-260615'], priority: 90 },
 ]
 

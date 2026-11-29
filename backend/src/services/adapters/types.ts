@@ -40,6 +40,12 @@ export interface ImageProviderAdapter {
    * 仅用于 Gemini 等只返回 base64 的厂商
    */
   extractImageBase64(result: any): { data: string; mimeType: string } | null
+
+  /**
+   * 可选：把非 2xx 的错误响应翻译成可执行的提示
+   * 返回 undefined 表示使用默认的 `API error {status}: {body}`
+   */
+  parseError?(status: number, body: string): string | undefined
 }
 
 /**
