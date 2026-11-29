@@ -63,9 +63,21 @@ app.put('/:id', async (c) => {
     if (snakeKey in body) updates[key] = body[snakeKey]
     else if (key in body) updates[key] = body[key]
   }
-  // 手动编辑最终提示词时以传入值为准；未传入则保留原值（修改信息时不再自动置空）
+  // 手动编辑最终提示词时以传入值为准；未显式传入且角色描述信息发生变化时，旧最终提示词已失效，置空以便下次重新生成
   if (body.final_prompt !== undefined) updates.finalPrompt = body.final_prompt || null
   else if (body.finalPrompt !== undefined) updates.finalPrompt = body.finalPrompt || null
+  else if (['name', 'role', 'description', 'appearance', 'styling'].some(key => body[key] !== undefined)) {
+    const [current] = await db.select().from(schema.characters).where(eq(schema.characters.id, id))
+    if (current) {
+      const infoChanged =
+        (body.name !== undefined && String(body.name ?? '') !== String(current.name ?? '')) ||
+        (body.role !== undefined && String(body.role ?? '') !== String(current.role ?? '')) ||
+        (body.description !== undefined && String(body.description ?? '') !== String(current.description ?? '')) ||
+        (body.appearance !== undefined && String(body.appearance ?? '') !== String(current.appearance ?? '')) ||
+        (body.styling !== undefined && String(body.styling ?? '') !== String(current.styling ?? ''))
+      if (infoChanged) updates.finalPrompt = null
+    }
+  }
   await db.update(schema.characters).set(updates).where(eq(schema.characters.id, id))
   return success(c)
 })

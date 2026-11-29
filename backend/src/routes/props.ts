@@ -58,9 +58,19 @@ app.put('/:id', async (c) => {
   else if (body.imageUrl !== undefined) updates.imageUrl = body.imageUrl || null
   if (body.local_path !== undefined) updates.localPath = body.local_path || null
   else if (body.localPath !== undefined) updates.localPath = body.localPath || null
-  // 手动编辑最终提示词时以传入值为准；未传入则保留原值（修改信息时不再自动置空）
+  // 手动编辑最终提示词时以传入值为准；未显式传入且物品信息发生变化时，旧最终提示词已失效，置空以便下次重新生成
   if (body.final_prompt !== undefined) updates.finalPrompt = body.final_prompt || null
   else if (body.finalPrompt !== undefined) updates.finalPrompt = body.finalPrompt || null
+  else if (body.name !== undefined || body.type !== undefined || body.description !== undefined) {
+    const [current] = await db.select().from(schema.props).where(eq(schema.props.id, id))
+    if (current) {
+      const infoChanged =
+        (body.name !== undefined && String(body.name ?? '') !== String(current.name ?? '')) ||
+        (body.type !== undefined && String(body.type ?? '') !== String(current.type ?? '')) ||
+        (body.description !== undefined && String(body.description ?? '') !== String(current.description ?? ''))
+      if (infoChanged) updates.finalPrompt = null
+    }
+  }
   await db.update(schema.props).set(updates).where(eq(schema.props.id, id))
   return success(c)
 })

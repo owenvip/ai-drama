@@ -2082,6 +2082,8 @@ async function saveAssetDetail() {
     const target = list.find(x => x.id === item.id)
     if (target) Object.assign(target, infoPatch, { final_prompt: promptValue, finalPrompt: promptValue })
     if (assetPromptDirty.value) assetPromptDraft.value = payload.final_prompt || ''
+    // 仅信息变更时后端已置空最终提示词，草稿同步清空，避免输入框残留旧提示词
+    else if (infoChanged) assetPromptDraft.value = ''
     assetPromptDirty.value = false
     toast.success('修改已保存')
   } catch (e) {

@@ -886,10 +886,13 @@ async function saveEdit() {
   if (t.kindKey === 'prop' && !String(editDraft.name ?? '').trim()) { toast.error('请填写名称'); return }
   editSaving.value = true
   try {
-    const fp = editDraft.finalPrompt || null
-    if (t.kindKey === 'character') await characterAPI.update(t.id, { name: editDraft.name, role: editDraft.role, appearance: editDraft.appearance, description: editDraft.description, styling: editDraft.styling, finalPrompt: fp })
-    else if (t.kindKey === 'scene') await sceneAPI.update(t.id, { location: editDraft.location, time: editDraft.time, prompt: editDraft.prompt, lighting: editDraft.lighting, finalPrompt: fp })
-    else await propAPI.update(t.id, { name: editDraft.name, type: editDraft.type, description: editDraft.description, finalPrompt: fp })
+    // 只有手动改动最终提示词时才提交该字段：仅信息变更时由后端置空旧提示词，下次生图重新生成
+    const originFp = t.finalPrompt || t.final_prompt || ''
+    const nextFp = editDraft.finalPrompt || ''
+    const payload = nextFp === originFp ? {} : { finalPrompt: nextFp || null }
+    if (t.kindKey === 'character') await characterAPI.update(t.id, { name: editDraft.name, role: editDraft.role, appearance: editDraft.appearance, description: editDraft.description, styling: editDraft.styling, ...payload })
+    else if (t.kindKey === 'scene') await sceneAPI.update(t.id, { location: editDraft.location, time: editDraft.time, prompt: editDraft.prompt, lighting: editDraft.lighting, ...payload })
+    else await propAPI.update(t.id, { name: editDraft.name, type: editDraft.type, description: editDraft.description, ...payload })
     toast.success('已保存')
     closeEdit()
     load()
