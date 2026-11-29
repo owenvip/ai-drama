@@ -101,7 +101,7 @@ function handleRetry(task: H5Task) {
     <header class="hero">
       <div class="badge"><span class="dot"></span>Geega · Seedance</div>
       <h1>一句话<span class="grad">出片</span></h1>
-      <p class="sub">写下一个镜头，选好模型，生成 4–15 秒视频</p>
+      <p class="sub">写下一个镜头，选好模型，生成 4–120 秒视频</p>
     </header>
 
     <main class="content">

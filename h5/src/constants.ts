@@ -17,7 +17,7 @@ export const VIDEO_MODELS: VideoModelOption[] = [
 
 export const DEFAULT_MODEL = VIDEO_MODELS[0].id
 
-/** 时长限制：normalizeDuration 会四舍五入并夹到 4~15 */
+/** 时长限制：normalizeDuration 会四舍五入并夹到 4~120 */
 export const DURATION_MIN = 4
 export const DURATION_MAX = 120
 export const DURATION_DEFAULT = 10

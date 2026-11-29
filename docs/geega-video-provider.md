@@ -186,7 +186,7 @@ Authorization: Bearer <GEEGA_TOKENHUB_API_KEY>
 |---|---|---|---|
 | `model` | string | ✅ | 见模型清单 |
 | `prompt` | string | 条件 | 无任何参考素材时必填；支持 `@图片N名字` 引用参考图 |
-| `seconds` | string | ✅ | 时长，**4–15 的整数字符串**（`normalizeDuration` 会四舍五入并夹到 4~15，非法值兜底 `5`） |
+| `seconds` | string | ✅ | 时长，**4–120 的整数字符串**（`normalizeDuration` 会四舍五入并夹到 4~120，非法值兜底 `5`） |
 | `metadata.resolution` | string | ❌ | 只支持 `480p` / `720p`，其他值一律按 `720p` |
 | `metadata.ratio` | string | ❌ | 画面比例，默认取项目 `aspect_ratio`，兜底 `16:9`；官方 Ark 分支还支持 `adaptive` |
 | `metadata.generate_audio` | boolean | ❌ | 是否生成音轨，默认 `true` |
@@ -255,7 +255,7 @@ Authorization: Bearer <GEEGA_TOKENHUB_API_KEY>
 | 参考音频 | ≤ 3 个 | 同上 |
 | 音频前置条件 | 传了音频，必须至少 1 张参考图或 1 个参考视频 | Adapter + `POST /tasks` |
 | 空请求 | `prompt` 与参考素材不能同时为空 | Adapter + `POST /tasks` |
-| 时长 | 4–15 秒 | `normalizeDuration` + 前端输入框 `min=4 max=15` |
+| 时长 | 4–120 秒 | `normalizeDuration` + 前端输入框 `min=4 max=120` |
 | 分辨率 | `480p` / `720p` | 适配器 + 集级锁定字段 |
 | 画面比例 | 取项目 `dramas.aspect_ratio`，默认 `16:9` | 前端 `dramaAspectRatio` |
 

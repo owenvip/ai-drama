@@ -54,7 +54,7 @@ const DATA_DIR = resolve(ROOT, '.data')
 const STORE_FILE = join(DATA_DIR, 'tasks.json')
 
 const DURATION_MIN = 4
-const DURATION_MAX = 15
+const DURATION_MAX = 120
 
 /** 网关 Base URL 归一化：去掉末尾 /、/api/v3、/v1（文档 3.1） */
 function normalizeBase(input) {

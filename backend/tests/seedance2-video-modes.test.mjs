@@ -30,9 +30,9 @@ test('volcengine video adapter only supports Seedance 2.0 models and reference m
   assert.match(adapter, /参考音频需要至少 1 个参考图片或视频/)
   assert.match(adapter, /多模态参考模式需要至少一个参考素材或 prompt/)
 
-  // generate_audio 可配置（默认开），时长支持 4-15 秒；分辨率随集固定（480p/720p，默认 720p）
+  // generate_audio 可配置（默认开），时长支持 4-120 秒；分辨率随集固定（480p/720p，默认 720p）
   assert.match(adapter, /generate_audio:\s*record\.generateAudio/)
-  assert.match(adapter, /Math\.min\(15, Math\.max\(4, parsed\)\)/)
+  assert.match(adapter, /Math\.min\(120, Math\.max\(4, parsed\)\)/)
   assert.match(adapter, /resolution: record\.resolution === '480p' \? '480p' : '720p'/)
 })
 

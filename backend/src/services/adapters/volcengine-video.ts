@@ -350,7 +350,7 @@ export class VolcEngineVideoAdapter implements VideoProviderAdapter {
   private normalizeDuration(duration?: number | null): number {
     const parsed = Math.round(Number(duration || 5))
     if (!Number.isFinite(parsed)) return 5
-    // Seedance 2.0 支持 4-15 秒
-    return Math.min(15, Math.max(4, parsed))
+    // 时长上限 120 秒
+    return Math.min(120, Math.max(4, parsed))
   }
 }
