@@ -142,7 +142,8 @@ app.post('/batch-generate-images', async (c) => {
   if (!body.episode_id) return badRequest(c, 'episode_id is required')
   const [ep] = await db.select().from(schema.episodes).where(eq(schema.episodes.id, Number(body.episode_id)))
   if (!ep) return badRequest(c, 'Episode not found')
-  const results: number[] = []
+  // 逐项返回结果：让前端能精确知道哪些角色没提交成功，避免资产卡在「生成中」
+  const results: { character_id: number; generation_id: number | null; error?: string }[] = []
   const stylePrompt = await getDramaStylePrompt(ep.dramaId)
   for (const cid of ids) {
     const [char] = await db.select().from(schema.characters).where(eq(schema.characters.id, cid))
@@ -151,11 +152,15 @@ app.post('/batch-generate-images', async (c) => {
     const prompt = finalPrompt || characterImagePrompt(char, stylePrompt)
     try {
       const genId = await generateImage({ characterId: cid, dramaId: char.dramaId, prompt, model: body.model, size: CHARACTER_IMAGE_SIZE, configId: body.config_id ?? ep.imageConfigId ?? undefined })
-      results.push(genId)
-    } catch {}
+      results.push({ character_id: cid, generation_id: genId })
+    } catch (err: any) {
+      logTaskError('CharacterImage', 'batch-generate-item', { characterId: cid, error: err.message })
+      results.push({ character_id: cid, generation_id: null, error: err.message })
+    }
   }
-  logTaskSuccess('CharacterImage', 'batch-generate', { episodeId: ep.id, requested: ids.length, started: results.length })
-  return success(c, { count: results.length, ids: results })
+  const started = results.filter(r => r.generation_id != null)
+  logTaskSuccess('CharacterImage', 'batch-generate', { episodeId: ep.id, requested: ids.length, started: started.length })
+  return success(c, { count: started.length, ids: started.map(r => r.generation_id), results })
 })
 
 export default app

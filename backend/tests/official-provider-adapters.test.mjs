@@ -171,6 +171,9 @@ test('volcengine image adapter defaults to a published Seedream model', () => {
   assert.doesNotMatch(adapter, /record\.model \|\| config\.model \|\| 'doubao-seedream-5-0-260128'/)
   // 尺寸需按方舟像素/宽高比限制归一化，否则上游返回 size is outside the model's pixel and aspect-ratio limits
   assert.match(adapter, /normalizeSeedreamSize/)
+  // 非 2xx 的「模型未开通」要翻译成可执行提示（generation 层通过 parseError 调用）
+  assert.match(adapter, /parseError\(_status: number, body: string\)/)
+  assert.match(adapter, /ModelNotOpen/)
 })
 
 test('new image and video models use their current API shapes', () => {

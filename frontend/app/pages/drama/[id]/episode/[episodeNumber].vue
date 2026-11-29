@@ -3269,6 +3269,73 @@ function watchAsyncResult(check, attempts = 24, delay = 2500) {
   })()
 }
 
+/** 资产图片「生成中」标记列表（按资产类型） */
+function assetPendingList(type) {
+  return type === 'character' ? pendingCharImageIds : type === 'scene' ? pendingSceneImageIds : pendingPropImageIds
+}
+
+/** 清除单个资产的「生成中」标记 */
+function clearAssetImagePending(type, id) {
+  if (!type || id == null) return
+  const list = assetPendingList(type)
+  list.value = list.value.filter(item => String(item) !== String(id))
+}
+
+/** 从生成任务记录中取出资产类型与 id（兼容 camelCase / snake_case） */
+function taskAssetRef(task) {
+  const characterId = task?.characterId ?? task?.character_id
+  if (characterId != null) return { type: 'character', id: characterId }
+  const sceneId = task?.sceneId ?? task?.scene_id
+  if (sceneId != null) return { type: 'scene', id: sceneId }
+  const propId = task?.propId ?? task?.prop_id
+  if (propId != null) return { type: 'prop', id: propId }
+  return null
+}
+
+/**
+ * 轮询图片生成任务：成功清掉「生成中」，失败/超时同样要清掉并提示。
+ * 否则资产会永久停留在生成中（按钮禁用），再点批量生成只会提示「没有需要处理的资产」。
+ */
+async function pollAssetImageTasks(taskIds, fallbackRef) {
+  const inflight = new Set((taskIds || []).filter(id => id != null).map(String))
+  // 任务 id → 资产引用：批量提交时只能靠任务记录反查资产，兜底缓存一次
+  const refs = new Map(Object.entries(fallbackRef || {}))
+  for (let i = 0; i < 60 && inflight.size; i++) {
+    await sleep(i === 0 ? 2000 : 3000)
+    if (!inflight.size) break
+    let settled = 0
+    await Promise.all([...inflight].map(async (taskId) => {
+      let task = null
+      try {
+        task = await taskAPI.get(Number(taskId))
+      } catch {
+        return
+      }
+      const assetRef = taskAssetRef(task)
+      if (assetRef) refs.set(taskId, assetRef)
+      const status = task?.status
+      if (status !== 'completed' && status !== 'failed') return
+      inflight.delete(taskId)
+      settled++
+      const target = assetRef || refs.get(taskId)
+      clearAssetImagePending(target?.type, target?.id)
+      if (status === 'failed') {
+        const label = BATCH_TARGETS.find(t => t.type === target?.type)?.label || '资产'
+        toast.error(`${label}图片生成失败：${task?.errorMsg || task?.error_msg || '未知错误'}`)
+      }
+    }))
+    if (settled) await refresh()
+  }
+  if (inflight.size) {
+    // 超时兜底：解除生成中状态，避免资产卡死
+    for (const taskId of inflight) {
+      const target = refs.get(taskId)
+      clearAssetImagePending(target?.type, target?.id)
+    }
+    toast.warning('图片生成超时，请重试')
+  }
+}
+
 async function genCharImg(id) {
   try {
     if (!isPendingCharImage(id)) pendingCharImageIds.value.push(id)
@@ -3279,15 +3346,12 @@ async function genCharImg(id) {
         await ensureAssetPrompt('character', id)
       } catch {} // 提示词生成失败不阻断：后端生图前会再兜底生成或回退本地拼接
     }
-    await characterAPI.generateImage(id, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
+    const res = await characterAPI.generateImage(id, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
     toast.success('角色图片生成中')
     await refresh()
-    watchAsyncResult(() => {
-      const char = chars.value.find(c => c.id === id)
-      const done = !!(char?.image_url || char?.imageUrl)
-      if (done) pendingCharImageIds.value = pendingCharImageIds.value.filter(item => item !== id)
-      return done
-    })
+    const genId = res?.image_generation_id
+    if (genId != null) void pollAssetImageTasks([genId], { [String(genId)]: { type: 'character', id } })
+    else clearAssetImagePending('character', id)
   } catch (e) {
     pendingCharImageIds.value = pendingCharImageIds.value.filter(item => item !== id)
     toast.error(e.message)
@@ -3377,17 +3441,31 @@ async function runBatchPool(items, limit, worker) {
 async function batchGenerateImages(type, ids) {
   const label = BATCH_TARGETS.find(t => t.type === type)?.label || '资产'
   const pending = type === 'character' ? pendingCharImageIds : type === 'scene' ? pendingSceneImageIds : pendingPropImageIds
-  // 记录提交前的图片地址：勾选「重新生成」时靠地址变化判断单张是否完成
-  const before = new Map(ids.map(id => [id, assetImageUrl(batchAssetList(type).find(a => a.id === id))]))
   pending.value = [...new Set([...pending.value, ...ids])]
+  const genIds = []
   let failed = 0
   try {
     if (type === 'character') {
-      await characterAPI.batchImages(ids, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
+      const res = await characterAPI.batchImages(ids, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
+      if (Array.isArray(res?.results)) {
+        // 逐项结果：没拿到任务 id 的角色立即解除「生成中」，否则会卡死无法再次生成
+        for (const item of res.results) {
+          const cid = item?.character_id
+          if (item?.generation_id != null) genIds.push(item.generation_id)
+          else {
+            failed++
+            clearAssetImagePending('character', cid)
+            if (item?.error) toast.error(`${label}图片提交失败：${item.error}`)
+          }
+        }
+      } else if (Array.isArray(res?.ids)) {
+        genIds.push(...res.ids)
+      }
     } else {
       await runBatchPool(ids, 2, async (id) => {
         try {
-          await (type === 'scene' ? sceneAPI : propAPI).generateImage(id, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
+          const res = await (type === 'scene' ? sceneAPI : propAPI).generateImage(id, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
+          if (res?.image_generation_id != null) genIds.push(res.image_generation_id)
         } catch (e) {
           failed++
           pending.value = pending.value.filter(item => item !== id)
@@ -3403,13 +3481,23 @@ async function batchGenerateImages(type, ids) {
   if (failed < ids.length) {
     toast.success(`${label}图片批量生成中`)
     await refresh()
-    const watching = ids.filter(id => pending.value.includes(id))
-    watchAsyncResult(() => watching.every(id => {
-      const url = assetImageUrl(batchAssetList(type).find(a => a.id === id))
-      const done = !!url && url !== before.get(id)
-      if (done) pending.value = pending.value.filter(item => item !== id)
-      return done
-    }), 48)
+    if (genIds.length) {
+      // 按任务状态轮询：失败/超时也会解除「生成中」，避免资产卡死无法再次生成
+      void pollAssetImageTasks(genIds)
+    } else {
+      // 兜底：没拿到任务 id 时按图片地址变化判断，超时后同样解除标记
+      const before = new Map(ids.map(id => [id, assetImageUrl(batchAssetList(type).find(a => a.id === id))]))
+      const watching = ids.filter(id => pending.value.includes(id))
+      watchAsyncResult(() => watching.every(id => {
+        const url = assetImageUrl(batchAssetList(type).find(a => a.id === id))
+        const done = !!url && url !== before.get(id)
+        if (done) pending.value = pending.value.filter(item => item !== id)
+        return done
+      }), 48)
+      setTimeout(() => {
+        for (const id of watching) pending.value = pending.value.filter(item => item !== id)
+      }, 120_000)
+    }
   }
   return failed
 }
@@ -3463,15 +3551,12 @@ async function genSceneImg(id) {
         await ensureAssetPrompt('scene', id)
       } catch {} // 提示词生成失败不阻断：后端生图前会再兜底生成或回退本地拼接
     }
-    await sceneAPI.generateImage(id, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
+    const res = await sceneAPI.generateImage(id, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
     toast.success('场景图片生成中')
     await refresh()
-    watchAsyncResult(() => {
-      const scene = scenes.value.find(s => s.id === id)
-      const done = !!(scene?.image_url || scene?.imageUrl)
-      if (done) pendingSceneImageIds.value = pendingSceneImageIds.value.filter(item => item !== id)
-      return done
-    })
+    const genId = res?.image_generation_id
+    if (genId != null) void pollAssetImageTasks([genId], { [String(genId)]: { type: 'scene', id } })
+    else clearAssetImagePending('scene', id)
   } catch (e) {
     pendingSceneImageIds.value = pendingSceneImageIds.value.filter(item => item !== id)
     toast.error(e.message)
@@ -3490,15 +3575,12 @@ async function genPropImg(id) {
         await ensureAssetPrompt('prop', id)
       } catch {} // 提示词生成失败不阻断：后端生图前会再兜底生成或回退本地拼接
     }
-    await propAPI.generateImage(id, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
+    const res = await propAPI.generateImage(id, epId.value, imageModel.value || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
     toast.success('道具图片生成中')
     await refresh()
-    watchAsyncResult(() => {
-      const prop = propItems.value.find(p => p.id === id)
-      const done = !!(prop?.image_url || prop?.imageUrl)
-      if (done) pendingPropImageIds.value = pendingPropImageIds.value.filter(item => item !== id)
-      return done
-    })
+    const genId = res?.image_generation_id
+    if (genId != null) void pollAssetImageTasks([genId], { [String(genId)]: { type: 'prop', id } })
+    else clearAssetImagePending('prop', id)
   } catch (e) {
     pendingPropImageIds.value = pendingPropImageIds.value.filter(item => item !== id)
     toast.error(e.message)

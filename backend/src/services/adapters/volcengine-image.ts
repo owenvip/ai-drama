@@ -103,7 +103,14 @@ function mapArkImageError(payload: any): Error | null {
   const message = typeof error === 'string' ? error : error.message || error.code || ''
   if (code !== 'ModelNotOpen' && code !== 'InvalidEndpointOrModel.NotFound') return null
 
-  const model = /(?:model or endpoint|activate the model)\s+([\w.\-]+)/i.exec(message)?.[1]
+  // 方舟文案形如：
+  // - The model or endpoint doubao-seedream-5-0-260128 does not exist ...
+  // - Your account xxx has not activated the model doubao-seedream-5-5-261028. Please activate the model service ...
+  const model = (/(doubao-[\w.\-]+)/i.exec(message)?.[1]
+    || /(?:model or endpoint)\s+([\w.\-]+)/i.exec(message)?.[1]
+    || '')
+    // 句末句号/连字符不属于型号
+    .replace(/[.\-]+$/, '') || undefined
   const name = model ? `「${model}」` : ''
   if (code === 'ModelNotOpen') {
     return new Error(
