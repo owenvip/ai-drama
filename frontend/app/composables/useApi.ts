@@ -137,6 +137,7 @@ export const aiConfigAPI = {
   update: (id: number, d: any) => api.put(`/ai-configs/${id}`, d),
   del: (id: number) => api.del(`/ai-configs/${id}`),
   test: (d: any) => api.post('/ai-configs/test', d),
+  geegaModels: (api_key: string) => api.post('/ai-configs/geega-models', { api_key }),
 }
 
 export const agentConfigAPI = {

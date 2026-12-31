@@ -134,6 +134,23 @@ app.post('/', async (c) => {
   })
 })
 
+app.post('/geega-models', async (c) => {
+  const { api_key } = await c.req.json()
+  if (typeof api_key !== 'string' || !api_key.trim()) return badRequest(c, '请填写 Geega API Key')
+  try {
+    const response = await fetch('https://tokenhub-dne.geega.com/v1/models', {
+      headers: bearerHeaders(api_key.trim()), redirect: 'error', signal: AbortSignal.timeout(12000),
+    })
+    if (!response.ok) return badRequest(c, `获取模型失败（HTTP ${response.status}），请检查令牌及权限`)
+    const { data } = await response.json() as { data?: { id?: string }[] }
+    if (!Array.isArray(data)) return badRequest(c, '中转站返回的模型列表格式不正确')
+    const ids = data.map(item => item?.id).filter((id): id is string => typeof id === 'string' && !!id.trim())
+    return success(c, [...new Set(ids)].sort())
+  } catch {
+    return badRequest(c, '无法读取 Geega 模型列表，请稍后重试或手动填写模型 ID')
+  }
+})
+
 // POST /ai-configs/test
 app.post('/test', async (c) => {
   const body = await c.req.json()

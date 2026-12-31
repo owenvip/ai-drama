@@ -37,6 +37,18 @@
           </div>
           <section class="card quick-card">
             <div class="quick-card-head">
+              <div class="setup-title">Geega 模型配置</div>
+              <span class="tag tag-accent">New API</span>
+            </div>
+            <p class="setup-desc">tokenhub-dne.geega.com · 选择用途，输入令牌后获取模型。已有配置可直接修改。</p>
+            <div class="huobao-quick-row" style="flex-wrap: wrap">
+              <button v-for="s in serviceTypes" :key="s.type" class="btn btn-secondary" @click="openGeega(s)">
+                {{ geegaConfig(s.type) ? '修改' : '配置' }}{{ s.label }}模型
+              </button>
+            </div>
+          </section>
+          <section class="card quick-card">
+            <div class="quick-card-head">
               <div class="setup-title">火宝快捷配置</div>
               <span class="tag tag-accent">推荐</span>
             </div>
@@ -356,6 +368,19 @@
           </label>
           <label class="field"><span class="field-label">API Key</span><input v-model="cfgForm.api_key" class="input" type="password" placeholder="sk-..." /></label>
           <label class="field"><span class="field-label">Base URL</span><input v-model="cfgForm.base_url" class="input" placeholder="https://..." /></label>
+          <div v-if="isGeega(cfgForm.base_url)" class="field">
+            <button class="btn btn-secondary" :disabled="loadingModels || !cfgForm.api_key.trim()" @click="fetchGeegaModels">{{ loadingModels ? '获取中…' : '获取 Geega 模型' }}</button>
+            <span class="field-hint">列表包含所有类型，请只勾选支持{{ serviceMeta[cfgForm.service_type].label }}生成的模型。首个 ID 为默认模型。</span>
+            <template v-if="geegaIds.length">
+              <input v-model="modelQuery" class="input" type="search" placeholder="搜索模型 ID" />
+              <div style="max-height: 160px; overflow: auto">
+                <label v-for="id in filteredIds" :key="id" style="display:block; padding: 5px; overflow-wrap:anywhere">
+                  <input v-model="selectedIds" type="checkbox" :value="id" /> {{ id }}
+                </label>
+                <span v-if="!filteredIds.length" class="field-hint">没有匹配的模型</span>
+              </div>
+            </template>
+          </div>
           <label class="field"><span class="field-label">模型（逗号分隔）</span><input v-model="cfgForm.modelStr" class="input" placeholder="model-name" /></label>
           <div v-if="cfgTestResult" class="test-result" :class="{ ok: cfgTestResult.reachable, bad: !cfgTestResult.reachable }">
             <div class="test-result-head">
@@ -647,8 +672,55 @@ async function testExistingCfg(c) {
     model: Array.isArray(c.model) ? c.model : [],
   })
 }
+const geegaUrl = 'https://tokenhub-dne.geega.com'
+const isGeega = url => url?.replace(/\/(v1\/?)?$/, '') === geegaUrl
+const geegaConfig = type => byType(type).find(c => isGeega(c.base_url))
+const geegaIds = ref([])
+const loadingModels = ref(false)
+const modelQuery = ref('')
+const filteredIds = computed(() => geegaIds.value.filter(id => id.toLowerCase().includes(modelQuery.value.trim().toLowerCase())))
+const selectedIds = computed({
+  get: () => cfgForm.modelStr.split(',').map(s => s.trim()).filter(Boolean),
+  set: ids => { cfgForm.modelStr = ids.join(', ') },
+})
+let modelRequest = 0
+watch(() => [cfgForm.api_key, cfgForm.base_url, cfgDialog.value], () => {
+  modelRequest++
+  geegaIds.value = []
+  modelQuery.value = ''
+  loadingModels.value = false
+})
+function openGeega({ type, label }) {
+  const existing = geegaConfig(type)
+  if (existing) return startEditCfg(existing)
+  startAddCfg(type)
+  Object.assign(cfgForm, {
+    name: `Geega ${label}`, base_url: geegaUrl, modelStr: '',
+    provider: type === 'video' ? 'volcengine' : 'openai',
+    priority: Math.min(999, Math.max(0, ...byType(type).map(c => c.priority || 0)) + 1),
+  })
+}
+async function fetchGeegaModels() {
+  const request = ++modelRequest
+  loadingModels.value = true
+  try {
+    const ids = await aiConfigAPI.geegaModels(cfgForm.api_key.trim())
+    if (request !== modelRequest) return
+    geegaIds.value = ids
+    modelQuery.value = ''
+    if (!ids.length) toast.warning('该令牌没有可用模型，可手动填写 ID')
+  } catch (e) {
+    if (request === modelRequest) toast.error(e.message)
+  } finally {
+    if (request === modelRequest) loadingModels.value = false
+  }
+}
 async function saveCfg() {
   if (!cfgForm.provider) { toast.warning('选择服务商'); return }
+  if (isGeega(cfgForm.base_url)) {
+    cfgForm.api_key = cfgForm.api_key.trim()
+    if (!cfgForm.api_key || !selectedIds.value.length) { toast.warning('请填写 API Key 并选择或输入模型'); return }
+  }
   const models = cfgForm.modelStr.split(',').map(s => s.trim()).filter(Boolean)
   try {
     if (cfgEditId.value) await aiConfigAPI.update(cfgEditId.value, { name: cfgForm.name, provider: cfgForm.provider, api_key: cfgForm.api_key, base_url: cfgForm.base_url, model: models, priority: cfgForm.priority })
