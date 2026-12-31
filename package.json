@@ -4,18 +4,11 @@
   "private": true,
   "description": "",
   "scripts": {
-    "db:start": "bash scripts/local-mysql.sh start",
-    "db:stop": "bash scripts/local-mysql.sh stop",
-    "db:status": "bash scripts/local-mysql.sh status",
-    "dev:backend": "cd backend && npm run dev",
-    "restart:backend": "lsof -ti tcp:5679 | xargs kill -9 2>/dev/null || true; sleep 1; cd backend && npm start",
-    "dev:frontend": "cd frontend && npm run dev",
-    "dev:h5": "cd h5 && npm run dev",
-    "build:h5": "cd h5 && npm run build",
-    "proxy:h5": "node h5/proxy.mjs",
-    "dev:desktop": "cd desktop && npm run dev",
-    "build": "cd frontend && npm run build",
-    "hmr": "npm run build && npm run restart:backend",
-    "dist": "cd desktop && npm run dist"
+    "dev": "node scripts/dev.mjs",
+    "restart": "node scripts/dev.mjs restart",
+    "db": "bash scripts/local-mysql.sh",
+    "dev:h5": "npm --prefix h5 run dev",
+    "build": "npm --prefix frontend run build",
+    "build:h5": "npm --prefix h5 run build"
   }
 }
