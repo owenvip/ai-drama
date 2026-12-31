@@ -42,6 +42,8 @@ interface Envelope<T> {
   code?: number
   data?: T
   message?: string
+  error?: { code?: string; message?: string; request_id?: string }
+  request_id?: string
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -57,8 +59,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     body = null
   }
 
-  if (!res.ok || (body?.code ?? 200) >= 400) {
-    throw new Error(body?.message || `请求失败（HTTP ${res.status}）`)
+  if (!res.ok || body?.error || (body?.code ?? 200) >= 400) {
+    const requestId = body?.request_id || body?.error?.request_id || res.headers.get('x-request-id')
+    const message = body?.error?.code === 'async_billing_type_not_supported'
+      ? '当前计费方式不支持视频生成，请联系网关管理员检查计费配置。'
+      : body?.error?.message || body?.message || `请求失败（HTTP ${res.status}）`
+    throw new Error(requestId ? `${message} 请求 ID：${requestId}` : message)
   }
   return body?.data as T
 }

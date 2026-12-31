@@ -188,12 +188,6 @@ function extractError(payload, fallbackText = '') {
   return text ? text.slice(0, 300) : ''
 }
 
-function clampDuration(value) {
-  const num = Math.round(Number(value))
-  if (!Number.isFinite(num)) return 5
-  return Math.min(DURATION_MAX, Math.max(DURATION_MIN, num))
-}
-
 /* ------------------------------ 任务存储 ------------------------------ */
 
 let store = { seq: 0, tasks: [] }
@@ -260,7 +254,10 @@ async function createTask(req, res) {
   const model = String(body.model || '').trim()
   if (!model) return json(res, 400, { code: 400, message: 'model 不能为空' })
 
-  const duration = clampDuration(body.duration)
+  const duration = body.duration ?? 5
+  if (!Number.isInteger(duration) || duration < DURATION_MIN || duration > DURATION_MAX) {
+    return json(res, 400, { code: 400, message: `H5 单段时长请选 ${DURATION_MIN}–${DURATION_MAX} 秒的整数，长视频请分段生成` })
+  }
   const rawRatio = String(body.ratio || body.aspect_ratio || '').trim()
   const ratio = rawRatio === '16:9' ? '16:9' : '9:16'
   const resolution = body.resolution === '480p' ? '480p' : '720p'
@@ -285,19 +282,16 @@ async function createTask(req, res) {
   const text = await upstream.text()
   const payload = safeJson(text)
 
-  if (!upstream.ok) {
-    return json(res, upstream.status, {
-      code: upstream.status,
-      message: extractError(payload, text) || `上游返回 HTTP ${upstream.status}`,
-    })
-  }
-
   const record = unwrap(payload)
   const taskId = record.task_id ?? record.taskId ?? record.id
-  if (!taskId) {
-    return json(res, 502, {
-      code: 502,
-      message: extractError(payload, text) || '上游未返回 task_id',
+  if (!upstream.ok || !taskId) {
+    const status = upstream.ok ? 502 : upstream.status
+    const error = payload?.error ?? record.error
+    return json(res, status, {
+      code: status,
+      message: extractError(payload, text) || (upstream.ok ? '上游未返回 task_id' : `上游返回 HTTP ${status}`),
+      error: error?.code ? { code: error.code } : undefined,
+      request_id: payload?.request_id || error?.request_id || upstream.headers.get('x-request-id') || upstream.headers.get('x-new-api-request-id'),
     })
   }
 

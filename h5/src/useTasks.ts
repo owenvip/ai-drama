@@ -18,7 +18,9 @@ export interface H5Task {
   status: TaskStatus
   prompt: string
   model: string
-  duration: number
+  duration?: number
+  resolution?: CreateVideoTaskInput['resolution']
+  generateAudio?: boolean
   ratio: string
   startedAt: number
   finishedAt?: number
@@ -130,6 +132,8 @@ export function useTasks() {
         prompt: input.prompt,
         model: record.model || input.model,
         duration: input.duration,
+        resolution: input.resolution,
+        generateAudio: input.generate_audio,
         ratio: input.aspect_ratio,
         startedAt: Date.now(),
         src: mediaUrl(record) || undefined,

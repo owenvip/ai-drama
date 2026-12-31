@@ -2,7 +2,7 @@
 import { nextTick, onMounted, ref, watch } from 'vue'
 import PromptComposer from './components/PromptComposer.vue'
 import TaskCard from './components/TaskCard.vue'
-import { DEFAULT_MODEL, DURATION_DEFAULT } from './constants'
+import { DEFAULT_MODEL, DURATION_DEFAULT, DURATION_MAX, DURATION_MIN } from './constants'
 import type { ComposerForm } from './types'
 import { useTasks, type H5Task } from './useTasks'
 
@@ -28,13 +28,20 @@ let noticeTimer: number | undefined
 function showNotice(type: 'ok' | 'error', text: string) {
   notice.value = { type, text }
   if (noticeTimer !== undefined) window.clearTimeout(noticeTimer)
-  noticeTimer = window.setTimeout(() => (notice.value = null), 3200)
+  noticeTimer = window.setTimeout(() => (notice.value = null), type === 'error' ? 12000 : 3200)
+}
+
+function validDuration(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= DURATION_MIN && value <= DURATION_MAX
 }
 
 onMounted(() => {
   try {
     const raw = localStorage.getItem(FORM_KEY)
-    if (raw) form.value = { ...form.value, ...JSON.parse(raw), prompt: '' }
+    if (raw) {
+      const saved = JSON.parse(raw)
+      form.value = { ...form.value, ...saved, prompt: '', duration: validDuration(saved.duration) ? saved.duration : DURATION_DEFAULT }
+    }
   } catch {
     // 忽略损坏的草稿
   }
@@ -76,19 +83,22 @@ function handleSubmit() {
     showNotice('error', '先写一句画面描述')
     return
   }
-  const pending = { ...form.value, prompt }
-  form.value.prompt = ''
-  void run(pending)
+  void run({ ...form.value, prompt })
 }
 
 function handleRetry(task: H5Task) {
+  if (submitting.value) return
+  if (!validDuration(task.duration)) {
+    showNotice('error', `请重新选择 ${DURATION_MIN}–${DURATION_MAX} 秒的时长后提交`)
+    return
+  }
   void run({
     prompt: task.prompt,
     model: task.model,
     duration: task.duration,
     ratio: task.ratio === '16:9' ? '16:9' : '9:16',
-    resolution: '720p',
-    generateAudio: true,
+    resolution: task.resolution ?? '720p',
+    generateAudio: task.generateAudio ?? true,
   })
 }
 </script>
@@ -101,7 +111,7 @@ function handleRetry(task: H5Task) {
     <header class="hero">
       <div class="badge"><span class="dot"></span>Geega · Seedance</div>
       <h1>一句话<span class="grad">出片</span></h1>
-      <p class="sub">写下一个镜头，选好模型，生成 4–120 秒视频</p>
+      <p class="sub">写下一个镜头，选好模型，生成 {{ DURATION_MIN }}–{{ DURATION_MAX }} 秒视频</p>
     </header>
 
     <main class="content">

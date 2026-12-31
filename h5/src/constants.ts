@@ -17,9 +17,8 @@ export const VIDEO_MODELS: VideoModelOption[] = [
 
 export const DEFAULT_MODEL = VIDEO_MODELS[0].id
 
-/** 时长限制：normalizeDuration 会四舍五入并夹到 4~120 */
 export const DURATION_MIN = 4
-路口吗经验JN    纽奶乐w'w'j'nv'n'j
+export const DURATION_MAX = 30
 export const DURATION_DEFAULT = 10
 
 export const EXAMPLE_PROMPTS = [
@@ -27,4 +26,3 @@ export const EXAMPLE_PROMPTS = [
   '清晨的雪山之巅，无人机贴着雪脊高速掠过，阳光穿破云层，风声呼啸',
   '特写：老式打字机的按键被按下，纸张缓缓卷出，镜头轻推，背景是昏黄台灯与浮尘',
 ]
-k那你MNJMN     M,a<Km IMQkm j和报辅导班v'ghtfrdeswaqhngyfgyu2e421m4132j131jg36`y636yj`123232`z

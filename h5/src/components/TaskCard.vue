@@ -6,6 +6,12 @@ import type { H5Task } from '../useTasks'
 const props = defineProps<{ task: H5Task }>()
 defineEmits<{ retry: []; remove: [] }>()
 
+const actualDuration = ref<number>()
+function updateDuration(event: Event) {
+  const seconds = (event.currentTarget as HTMLVideoElement).duration
+  if (Number.isFinite(seconds) && seconds > 0) actualDuration.value = Math.round(seconds * 100) / 100
+}
+
 const now = ref(Date.now())
 let ticker: number | undefined
 
@@ -57,7 +63,8 @@ const filename = computed(() => `huobao-${props.task.id}.mp4`)
       <i>·</i>
       <span>{{ modelLabel }}</span>
       <i>·</i>
-      <span>{{ task.duration }}s</span>
+      <span v-if="actualDuration">{{ actualDuration }}s</span>
+      <span v-else>{{ task.duration ? `指定 ${task.duration}s` : '自动时长' }}</span>
       <i>·</i>
       <span>{{ task.ratio }}</span>
     </div>
@@ -80,6 +87,7 @@ const filename = computed(() => `huobao-${props.task.id}.mp4`)
       webkit-playsinline
       x5-playsinline
       preload="metadata"
+      @durationchange="updateDuration"
     ></video>
 
     <p v-if="task.netError && active" class="task-net">网络波动，正在重试：{{ task.netError }}</p>
